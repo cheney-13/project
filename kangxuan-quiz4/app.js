@@ -132,6 +132,7 @@ function renderHome() {
       el("span", { class: "emoji" }, bank.emoji),
       el("span", { class: "meta" }, [
         el("div", { class: "title" }, `${bank.name}　期末總複習測驗券`),
+        el("div", { class: "sub" }, `範圍：${bank.range}`),
         el("div", { class: "sub" }, `每次隨機抽出 ${TOTAL_QUESTIONS} 題　｜　${lastScore}`)
       ])
     ]);
@@ -159,7 +160,7 @@ function renderQuiz() {
 
   const topActions = el("div", { class: "top-actions" }, [
     el("button", { class: "link-btn", onclick: goHome }, "← 回首頁"),
-    el("span", { class: "q-meta" }, `${bank.emoji} ${bank.name}`)
+    el("span", { class: "q-meta" }, `${bank.emoji} ${bank.name}　${bank.range}`)
   ]);
 
   const progress = el("div", { class: "progress-wrap" }, [
