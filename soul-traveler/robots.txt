@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://cheney-13.github.io/project/soul-traveler/sitemap.xml
