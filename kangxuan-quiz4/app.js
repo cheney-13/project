@@ -1,11 +1,13 @@
 const STORAGE_PREFIX = "jgQuiz4_history_";
 const TOTAL_QUESTIONS = 20;
+const LEVEL_LABELS = { normal: "一般", advanced: "進階" };
 
 const root = document.getElementById("app-root");
 
 const state = {
   screen: "home", // home | quiz | result | history
   subjectKey: null,
+  level: null,
   questions: [],
   index: 0,
   score: 0,
@@ -23,19 +25,23 @@ function shuffle(arr) {
   return a;
 }
 
-function getHistory(subjectKey) {
+function historyKey(subjectKey, level) {
+  return `${STORAGE_PREFIX}${subjectKey}_${level}`;
+}
+
+function getHistory(subjectKey, level) {
   try {
-    const raw = localStorage.getItem(STORAGE_PREFIX + subjectKey);
+    const raw = localStorage.getItem(historyKey(subjectKey, level));
     return raw ? JSON.parse(raw) : [];
   } catch (e) {
     return [];
   }
 }
 
-function saveHistoryEntry(subjectKey, entry) {
-  const list = getHistory(subjectKey);
+function saveHistoryEntry(subjectKey, level, entry) {
+  const list = getHistory(subjectKey, level);
   list.unshift(entry);
-  localStorage.setItem(STORAGE_PREFIX + subjectKey, JSON.stringify(list));
+  localStorage.setItem(historyKey(subjectKey, level), JSON.stringify(list));
 }
 
 function formatDate(d) {
@@ -48,11 +54,12 @@ function goHome() {
   render();
 }
 
-function startQuiz(subjectKey) {
-  const bank = QUESTION_BANKS[subjectKey].questions;
+function startQuiz(subjectKey, level) {
+  const bank = QUESTION_BANKS[subjectKey].levels[level];
   const picked = shuffle(bank).slice(0, TOTAL_QUESTIONS);
   state.screen = "quiz";
   state.subjectKey = subjectKey;
+  state.level = level;
   state.questions = picked;
   state.index = 0;
   state.score = 0;
@@ -98,14 +105,15 @@ function finishQuiz() {
     score: state.score,
     total: state.questions.length
   };
-  saveHistoryEntry(state.subjectKey, entry);
+  saveHistoryEntry(state.subjectKey, state.level, entry);
   state.screen = "result";
   render();
 }
 
 function clearHistory(subjectKey) {
-  if (!confirm("確定要清除這個科目的所有測驗紀錄嗎？此動作無法復原。")) return;
-  localStorage.removeItem(STORAGE_PREFIX + subjectKey);
+  if (!confirm("確定要清除這個科目「一般」與「進階」的所有測驗紀錄嗎？此動作無法復原。")) return;
+  localStorage.removeItem(historyKey(subjectKey, "normal"));
+  localStorage.removeItem(historyKey(subjectKey, "advanced"));
   render();
 }
 
@@ -125,30 +133,33 @@ function el(tag, attrs = {}, children = []) {
 }
 
 function renderHome() {
-  const subjectButtons = Object.entries(QUESTION_BANKS).map(([key, bank]) => {
-    const hist = getHistory(key);
-    const lastScore = hist.length ? `最近一次：${hist[0].score}/${hist[0].total} 分` : "尚未測驗過";
-    return el("button", { class: "subject-btn", onclick: () => startQuiz(key) }, [
-      el("span", { class: "emoji" }, bank.emoji),
-      el("span", { class: "meta" }, [
-        el("div", { class: "title" }, `${bank.name}　期末總複習測驗券`),
-        el("div", { class: "sub" }, `範圍：${bank.range}`),
-        el("div", { class: "sub" }, `每次隨機抽出 ${TOTAL_QUESTIONS} 題　｜　${lastScore}`)
-      ])
+  const subjectCards = Object.entries(QUESTION_BANKS).map(([key, bank]) => {
+    const levelButtons = Object.keys(LEVEL_LABELS).map((level) => {
+      const hist = getHistory(key, level);
+      const lastScore = hist.length ? `最近：${hist[0].score}/${hist[0].total}` : "尚未測驗";
+      return el("button", { class: "level-btn", onclick: () => startQuiz(key, level) }, [
+        el("div", { class: "level-name" }, LEVEL_LABELS[level]),
+        el("div", { class: "level-sub" }, lastScore)
+      ]);
+    });
+
+    return el("div", { class: "subject-card" }, [
+      el("div", { class: "subject-head" }, [
+        el("span", { class: "emoji" }, bank.emoji),
+        el("span", { class: "meta" }, [
+          el("div", { class: "title" }, `${bank.name}　期末總複習測驗券`),
+          el("div", { class: "sub" }, `範圍：${bank.range}`)
+        ])
+      ]),
+      el("div", { class: "level-row" }, levelButtons),
+      el("button", { class: "link-btn", onclick: () => showHistory(key) }, `查看「${bank.name}」歷史紀錄 →`)
     ]);
   });
 
-  const historyLinks = Object.entries(QUESTION_BANKS).map(([key, bank]) =>
-    el("button", { class: "link-btn", onclick: () => showHistory(key) }, `查看「${bank.name}」歷史紀錄 →`)
-  );
-
   return el("div", {}, [
     el("div", { class: "card" }, [
-      el("div", { class: "subject-grid" }, subjectButtons)
-    ]),
-    el("div", { class: "card" }, [
-      el("div", { class: "q-meta" }, "歷史紀錄"),
-      ...historyLinks
+      el("div", { class: "q-meta" }, `每次從題庫隨機抽出 ${TOTAL_QUESTIONS} 題，可選擇「一般」或「進階」難度`),
+      el("div", { class: "subject-grid" }, subjectCards)
     ])
   ]);
 }
@@ -160,7 +171,7 @@ function renderQuiz() {
 
   const topActions = el("div", { class: "top-actions" }, [
     el("button", { class: "link-btn", onclick: goHome }, "← 回首頁"),
-    el("span", { class: "q-meta" }, `${bank.emoji} ${bank.name}　${bank.range}`)
+    el("span", { class: "q-meta" }, `${bank.emoji} ${bank.name}　${LEVEL_LABELS[state.level]}難度　${bank.range}`)
   ]);
 
   const progress = el("div", { class: "progress-wrap" }, [
@@ -239,12 +250,12 @@ function renderResult() {
 
   return el("div", {}, [
     el("div", { class: "card" }, [
-      el("div", { class: "q-meta" }, `${bank.emoji} ${bank.name}　期末總複習測驗券　｜　測驗結果`),
+      el("div", { class: "q-meta" }, `${bank.emoji} ${bank.name}　${LEVEL_LABELS[state.level]}難度　｜　測驗結果`),
       el("div", { class: "score-big" }, `${state.score} / ${state.questions.length}`),
       el("div", { class: "score-sub" }, `答對率 ${pct}%　｜　測驗時間：${formatDate(new Date())}`),
       el("div", { class: "row-between" }, [
         el("button", { class: "btn secondary", onclick: goHome }, "回首頁"),
-        el("button", { class: "btn", onclick: () => startQuiz(state.subjectKey) }, "再測一次")
+        el("button", { class: "btn", onclick: () => startQuiz(state.subjectKey, state.level) }, "再測一次")
       ])
     ]),
     el("div", { class: "card" }, [
@@ -256,17 +267,25 @@ function renderResult() {
 
 function renderHistory() {
   const bank = QUESTION_BANKS[state.subjectKey];
-  const list = getHistory(state.subjectKey);
 
-  const listNode = list.length
-    ? el("ul", { class: "history-list" }, list.map((entry) => {
-        const pct = Math.round((entry.score / entry.total) * 100);
-        return el("li", {}, [
-          el("span", { class: "date" }, formatDate(new Date(entry.date))),
-          el("span", { class: `score ${pct >= 80 ? "good" : pct < 60 ? "bad" : ""}` }, `${entry.score} / ${entry.total}（${pct}%）`)
-        ]);
-      }))
-    : el("div", { class: "empty-hint" }, "目前還沒有測驗紀錄，快去挑戰看看吧！");
+  const levelSections = Object.keys(LEVEL_LABELS).map((level) => {
+    const list = getHistory(state.subjectKey, level);
+    const listNode = list.length
+      ? el("ul", { class: "history-list" }, list.map((entry) => {
+          const pct = Math.round((entry.score / entry.total) * 100);
+          return el("li", {}, [
+            el("span", { class: "date" }, formatDate(new Date(entry.date))),
+            el("span", { class: `score ${pct >= 80 ? "good" : pct < 60 ? "bad" : ""}` }, `${entry.score} / ${entry.total}（${pct}%）`)
+          ]);
+        }))
+      : el("div", { class: "empty-hint" }, "目前還沒有測驗紀錄");
+
+    return el("div", { style: "margin-bottom:16px;" }, [
+      el("div", { class: "q-meta" }, `${LEVEL_LABELS[level]}難度`),
+      listNode,
+      el("button", { class: "btn secondary block", style: "margin-top:8px;", onclick: () => startQuiz(state.subjectKey, level) }, `開始「${LEVEL_LABELS[level]}」測驗`)
+    ]);
+  });
 
   return el("div", {}, [
     el("div", { class: "top-actions" }, [
@@ -274,10 +293,9 @@ function renderHistory() {
       el("span", { class: "q-meta" }, `${bank.emoji} ${bank.name}　歷史紀錄`)
     ]),
     el("div", { class: "card" }, [
-      listNode,
-      list.length ? el("button", { class: "btn secondary block", style: "margin-top:14px;", onclick: () => clearHistory(state.subjectKey) }, "清除這個科目的紀錄") : null
-    ]),
-    el("button", { class: "btn block", onclick: () => startQuiz(state.subjectKey) }, `開始「${bank.name}」測驗`)
+      ...levelSections,
+      el("button", { class: "link-btn", onclick: () => clearHistory(state.subjectKey) }, "清除這個科目的所有紀錄")
+    ])
   ]);
 }
 
